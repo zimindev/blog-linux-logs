@@ -1,0 +1,12 @@
+/srv/shop/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 640 www-data adm
+    postrotate
+        systemctl kill -s USR1 shop.service
+    endscript
+}

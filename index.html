@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Linux Logs: journalctl, /var/log and logrotate | Demo</title>
+  <link rel="icon" href="data:,">
+  <link rel="canonical" href="https://blog.zimin.dev/linux-logs-journalctl-logrotate-analyze/">
+  <style>
+    /* demo page: background, font and form controls */
+    :root { color-scheme: dark; }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font: 1rem/1.5 system-ui, sans-serif; color: #e6edf3; background: #0d1117; }
+    a { color: #79c0ff; }
+    code { padding: 2px 6px; background: #21262d; border-radius: 5px; }
+    button { padding: 11px 20px; font: inherit; color: #fff; background: #1f6feb; border: 0; border-radius: 10px; cursor: pointer; }
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { padding: 10px 12px; font: inherit; border: 2px solid #484f58; border-radius: 10px; }
+  </style>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<label for="code">Change the code and press Run (or Ctrl+Enter)</label>
+<textarea id="code" rows="16" spellcheck="false" autocapitalize="off"># a log for practice: at 10:02 something went wrong
+mkdir -p logs
+for i in {1..60}; do
+  m=$((i % 5)); code=200
+  ((m == 2 &amp;&amp; i % 2)) &amp;&amp; code=502
+  printf '203.0.113.%d [31/Dec/2026:10:%02d:%02d] "GET /shop" %d %d\n' $((i % 7 + 1)) $m $((i % 60)) $code $((RANDOM % 900 + 20))
+done | sort -k2 &gt; logs/access.log
+tail -2 logs/access.log
+
+# errors by minutes
+grep ' 502 ' logs/access.log | grep -oE '10:[0-9]{2}' | sort | uniq -c
+
+# only this minute
+awk '/:10:02:/ { n[$5]++ } END { for (c in n) print c, n[c] }' logs/access.log
+
+# write to the log yourself
+sudo syslogd
+logger -t backup -p user.err 'The disk is full'
+sleep 0.5; sudo grep backup /var/log/messages
+
+# rotation: keep 3 pieces, compress the old ones
+cat &gt; rotate.conf &lt;&lt;'CFG'
+/home/friend/logs/*.log {
+    size 1k
+    rotate 3
+    compress
+    delaycompress
+    copytruncate
+}
+CFG
+chmod 644 rotate.conf
+logrotate -s state rotate.conf
+echo 'a new line' &gt;&gt; logs/access.log
+logrotate -s state -f rotate.conf
+ls -lh logs
+zcat logs/access.log.2.gz | wc -l</textarea>
+<button type="button" id="run">▶ Run</button>
+<span id="status" role="status">A saved result. Run starts a real Linux (29 MB, once)</span>
+<pre id="output" tabindex="0">
+# a log for practice: at 10:02 something went wrong
+$ mkdir -p logs
+$ for i in {1..60}; do
+&gt;   m=$((i % 5)); code=200
+&gt;   ((m == 2 &amp;&amp; i % 2)) &amp;&amp; code=502
+&gt;   printf '203.0.113.%d [31/Dec/2026:10:%02d:%02d] "GET /shop" %d %d\n' $((i % 7 + 1)) $m $((i % 60)) $code $((RANDOM % 900 + 20))
+&gt; done | sort -k2 &gt; logs/access.log
+$ tail -2 logs/access.log
+203.0.113.6 [31/Dec/2026:10:04:54] "GET /shop" 200 627
+203.0.113.4 [31/Dec/2026:10:04:59] "GET /shop" 200 213
+
+# errors by minutes
+$ grep ' 502 ' logs/access.log | grep -oE '10:[0-9]{2}' | sort | uniq -c
+      6 10:02
+
+# only this minute
+$ awk '/:10:02:/ { n[$5]++ } END { for (c in n) print c, n[c] }' logs/access.log
+200 6
+502 6
+
+# write to the log yourself
+$ sudo syslogd
+$ logger -t backup -p user.err 'The disk is full'
+$ sleep 0.5; sudo grep backup /var/log/messages
+Dec 31 18:37:02 playground user.err backup: The disk is full
+Dec 31 18:37:03 playground authpriv.notice sudo:   friend : TTY=ttyS0 ; PWD=/home/friend ; USER=root ; COMMAND=/bin/grep backup /var/log/messages
+
+# rotation: keep 3 pieces, compress the old ones
+$ cat &gt; rotate.conf &lt;&lt;'CFG'
+&gt; /home/friend/logs/*.log {
+&gt;     size 1k
+&gt;     rotate 3
+&gt;     compress
+&gt;     delaycompress
+&gt;     copytruncate
+&gt; }
+&gt; CFG
+$ chmod 644 rotate.conf
+$ logrotate -s state rotate.conf
+$ echo 'a new line' &gt;&gt; logs/access.log
+$ logrotate -s state -f rotate.conf
+$ ls -lh logs
+total 8.0K
+-rw-r--r-- 1 friend friend   0 Dec 31 18:37 access.log
+-rw-r--r-- 1 friend friend  11 Dec 31 18:37 access.log.1
+-rw-r--r-- 1 friend friend 471 Dec 31 18:37 access.log.2.gz
+$ zcat logs/access.log.2.gz | wc -l
+60
+</pre>
+  <script src="script.js"></script>
+</body>
+</html>
